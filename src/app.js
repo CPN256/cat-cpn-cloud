@@ -70,7 +70,7 @@ app.post("/api/databases/:databaseId/collections/:collection/records", requireAu
 app.get("/api/info", (_req, res) => res.json({
   name: "CAT CPN CLOUD",
   version: "0.2.0",
-  services: ["server-api", "database-connectivity", "cloud-storage-foundation"]
+  services: ["server-api", "account-authentication", "managed-database", "cloud-storage-foundation"]
 }));
 
 app.get("/", (_req, res) => res.type("html").send(`<!doctype html>
@@ -99,8 +99,10 @@ document.getElementById('storage').textContent=d.objectStorage;
 
 app.use((req, res) => res.status(404).json({ error: "Route not found" }));
 app.use((err, _req, res, _next) => {
-  console.error("Request error:", err.message);
-  res.status(500).json({ error: "Internal server error" });
+  const status = Number.isInteger(err.status) ? err.status : 500;
+  if (status >= 500) console.error("Request error:", err.message);
+  if (err.code === 11000) return res.status(409).json({ error: "An account or database with those details already exists" });
+  res.status(status).json({ error: status >= 500 ? "Internal server error" : err.message });
 });
 
 module.exports = app;
