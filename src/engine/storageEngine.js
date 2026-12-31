@@ -129,7 +129,8 @@ class CatDatabaseEngine {
     if (!filter || typeof filter !== "object" || Array.isArray(filter)) throw new TypeError("Filter must be an object");
     const safeLimit = Math.max(1, Math.min(Number(limit) || 100, 500));
     const rows = await this.replay(databaseId);
-    const candidateIds = this.indexes?.findCandidates(databaseId, collection, filter);
+    if (this.indexes.invalidDatabases.has(databaseId)) this.indexes.rebuild(databaseId, rows);
+    const candidateIds = this.indexes.findCandidates(databaseId, collection, filter);
     return rows
       .filter(row => (!candidateIds || candidateIds.has(row.id)) && row.collection === collection &&
         Object.entries(filter).every(([key, value]) => row.data[key] === value))
