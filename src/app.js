@@ -3,6 +3,10 @@ const cors = require("cors");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 const mongoose = require("mongoose");
+const User = require("./models/User");
+const { register, login } = require("./services/authService");
+const { requireAuth } = require("./middleware/requireAuth");
+const databaseService = require("./services/databaseService");
 
 const app = express();
 app.disable("x-powered-by");
@@ -18,14 +22,54 @@ app.get("/api/health", (_req, res) => {
     service: "CAT CPN CLOUD",
     server: "running",
     database: states[mongoose.connection.readyState] || "unknown",
+    authentication: process.env.JWT_SECRET ? "configured" : "needs_configuration",
     objectStorage: process.env.OBJECT_STORAGE_CONFIGURED === "true" ? "configured" : "not_configured",
     timestamp: new Date().toISOString()
   });
 });
 
+
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: "draft-7", legacyHeaders: false });
+
+app.post("/api/auth/register", authLimiter, async (req, res, next) => {
+  try {
+    if (mongoose.connection.readyState !== 1) return res.status(503).json({ error: "Database is not connected yet" });
+    res.status(201).json(await register(req.body || {}));
+  } catch (error) { next(error); }
+});
+app.post("/api/auth/login", authLimiter, async (req, res, next) => {
+  try {
+    if (mongoose.connection.readyState !== 1) return res.status(503).json({ error: "Database is not connected yet" });
+    res.json(await login(req.body || {}));
+  } catch (error) { next(error); }
+});
+app.get("/api/auth/me", requireAuth, async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user.sub).select("_id email createdAt").lean();
+    if (!user) return res.status(401).json({ error: "Account no longer exists" });
+    res.json({ user: { id: user._id, email: user.email, createdAt: user.createdAt } });
+  } catch (error) { next(error); }
+});
+app.post("/api/databases", requireAuth, async (req, res, next) => {
+  try {
+    const database = await databaseService.createDatabase({ ownerId: req.user.sub, name: req.body?.name, description: req.body?.description });
+    res.status(201).json({ database });
+  } catch (error) { next(error); }
+});
+app.get("/api/databases", requireAuth, async (req, res, next) => {
+  try { res.json({ databases: await databaseService.listDatabases(req.user.sub) }); }
+  catch (error) { next(error); }
+});
+app.post("/api/databases/:databaseId/collections/:collection/records", requireAuth, async (req, res, next) => {
+  try {
+    const record = await databaseService.addRecord({ ownerId: req.user.sub, databaseId: req.params.databaseId, collection: req.params.collection, record: req.body?.record, createdBy: req.user.sub });
+    res.status(201).json({ record });
+  } catch (error) { next(error); }
+});
+
 app.get("/api/info", (_req, res) => res.json({
   name: "CAT CPN CLOUD",
-  version: "0.1.0",
+  version: "0.2.0",
   services: ["server-api", "database-connectivity", "cloud-storage-foundation"]
 }));
 
