@@ -27,3 +27,12 @@ CAT CPN CLOUD will provide a CAT CPN-managed database service. The first impleme
 4. Secure query and record APIs with pagination.
 5. Backups, usage reporting and developer keys.
 6. Evaluate an independent CAT CPN storage engine only when scale and engineering capacity justify it.
+
+## Account authentication
+
+The first account API uses bcrypt password hashing and short-lived signed bearer tokens. The JWT signing key must be configured as a Vercel encrypted/sensitive environment variable named `JWT_SECRET`, with at least 32 characters. Do not commit it or send it in chat. Production account registration should not be opened until a real database connection is configured, HTTPS is enabled, email verification and account recovery are added, and security testing is completed.
+
+Environment variables required:
+- `MONGODB_URI`: private database connection string.
+- `JWT_SECRET`: private random signing key of at least 32 characters.
+- `CORS_ORIGIN`: exact trusted frontend origins, comma-separated, when a separate frontend is introduced.
