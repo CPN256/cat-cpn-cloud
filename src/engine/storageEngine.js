@@ -11,6 +11,7 @@ class CatDatabaseEngine {
   constructor({ dataDir = process.env.CAT_DATABASE_PATH || path.join(process.cwd(), "cat-data") } = {}) {
     this.dataDir = path.resolve(dataDir);
     this.locks = new Map();
+    this.indexes = new (require("./indexManager").IndexManager)();
     this.ready = false;
   }
 
@@ -39,12 +40,13 @@ class CatDatabaseEngine {
     const previous = this.locks.get(key) || Promise.resolve();
     let release;
     const current = new Promise(resolve => { release = resolve; });
-    this.locks.set(key, previous.then(() => current));
+    const tail = previous.then(() => current);
+    this.locks.set(key, tail);
     await previous;
     try { return await task(); }
     finally {
       release();
-      if (this.locks.get(key) === current) this.locks.delete(key);
+      if (this.locks.get(key) === tail) this.locks.delete(key);
     }
   }
 
@@ -71,7 +73,10 @@ class CatDatabaseEngine {
       let event;
       try { event = JSON.parse(line); } catch { break; } // Ignore an incomplete final log line.
       if (event.type === "insert") records.set(event.record.id, event.record);
-      if (event.type === "update" && records.has(event.id)) records.set(event.id, { ...records.get(event.id), ...event.patch, id: event.id });
+      if (event.type === "update" && records.has(event.id)) {
+        const prior = records.get(event.id);
+        records.set(event.id, { ...prior, ...event.patch, id: event.id });
+      }
       if (event.type === "delete") records.delete(event.id);
     }
     return [...records.values()];
@@ -114,6 +119,7 @@ class CatDatabaseEngine {
     if (Buffer.byteLength(serialized, "utf8") > 256 * 1024) { const error = new Error("Document exceeds 256 KB"); error.status = 413; throw error; }
     const record = { id: crypto.randomUUID(), collection, data: JSON.parse(serialized), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
     await this.append(databaseId, { type: "insert", record });
+    this.indexes.invalidate(databaseId);
     return record;
   }
 
@@ -122,9 +128,21 @@ class CatDatabaseEngine {
     if (typeof collection !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(collection)) throw new TypeError("Invalid collection name");
     if (!filter || typeof filter !== "object" || Array.isArray(filter)) throw new TypeError("Filter must be an object");
     const safeLimit = Math.max(1, Math.min(Number(limit) || 100, 500));
-    return (await this.replay(databaseId))
-      .filter(row => row.collection === collection && Object.entries(filter).every(([key, value]) => row.data[key] === value))
+    const rows = await this.replay(databaseId);
+    const candidateIds = this.indexes?.findCandidates(databaseId, collection, filter);
+    return rows
+      .filter(row => (!candidateIds || candidateIds.has(row.id)) && row.collection === collection &&
+        Object.entries(filter).every(([key, value]) => row.data[key] === value))
       .slice(0, safeLimit);
+  }
+
+  async createIndex({ databaseId, ownerId, collection, field }) {
+    await this.verifyOwner(databaseId, ownerId);
+    if (typeof collection !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(collection)) throw new TypeError("Invalid collection name");
+    if (typeof field !== "string" || !/^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$/.test(field)) throw new TypeError("Invalid index field");
+    const rows = (await this.replay(databaseId)).filter(row => row.collection === collection);
+    this.indexes.build(databaseId, collection, field, rows);
+    return { databaseId, collection, field, entries: rows.length, type: "memory-hash" };
   }
 
   async update({ databaseId, ownerId, id, patch }) {
@@ -134,8 +152,8 @@ class CatDatabaseEngine {
     const current = (await this.replay(databaseId)).find(row => row.id === id);
     if (!current) { const error = new Error("Record not found"); error.status = 404; throw error; }
     const updated = { ...current, data: { ...current.data, ...patch }, updatedAt: new Date().toISOString() };
-    await this.append(databaseId, { type: "delete", id });
-    await this.append(databaseId, { type: "insert", record: updated });
+    await this.append(databaseId, { type: "update", id, patch: { data: updated.data, updatedAt: updated.updatedAt } });
+    this.indexes.invalidate(databaseId);
     return updated;
   }
 
@@ -145,6 +163,7 @@ class CatDatabaseEngine {
     const exists = (await this.replay(databaseId)).some(row => row.id === id);
     if (!exists) return false;
     await this.append(databaseId, { type: "delete", id });
+    this.indexes.invalidate(databaseId);
     return true;
   }
 }
