@@ -6,6 +6,8 @@ const { CatDatabaseEngine } = require("./engine/storageEngine");
 const app = express();
 const secret = process.env.CAT_ENGINE_SHARED_SECRET || "";
 const engine = new CatDatabaseEngine();
+const SYSTEM_DATABASE_ID = "cat-cpn-system";
+const SYSTEM_OWNER_ID = "cat-cpn-internal";
 app.disable("x-powered-by");
 app.use(helmet());
 app.use(express.json({ limit: "300kb", verify: (req, _res, buffer) => { req.rawBody = Buffer.from(buffer); } }));
@@ -50,6 +52,12 @@ const port = Number(process.env.PORT) || 3100;
 async function start() {
   if (secret.length < 32) throw new Error("Set CAT_ENGINE_SHARED_SECRET to a private random value of at least 32 characters");
   await engine.init();
+  try {
+    await engine.createDatabase({ id: SYSTEM_DATABASE_ID, ownerId: SYSTEM_OWNER_ID, name: "CAT CPN System" });
+  } catch (error) {
+    if (error.status !== 409) throw error;
+    await engine.verifyOwner(SYSTEM_DATABASE_ID, SYSTEM_OWNER_ID);
+  }
   app.listen(port, () => console.log("CAT CPN Database Server listening on port " + port));
 }
 if (require.main === module) start().catch(error => { console.error(error.message); process.exitCode = 1; });
