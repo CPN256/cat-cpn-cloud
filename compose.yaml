@@ -1,0 +1,14 @@
+services:
+  cat-cpn-database:
+    build: .
+    restart: unless-stopped
+    environment:
+      PORT: 3100
+      CAT_DATABASE_PATH: /var/lib/cat-cpn
+      CAT_ENGINE_SHARED_SECRET: ${CAT_ENGINE_SHARED_SECRET:?Set CAT_ENGINE_SHARED_SECRET in the host environment}
+    ports:
+      - "3100:3100"
+    volumes:
+      - cat-cpn-database-data:/var/lib/cat-cpn
+volumes:
+  cat-cpn-database-data:
