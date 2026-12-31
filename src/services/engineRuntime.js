@@ -27,4 +27,4 @@ async function getEngine() {
   }
   return initialization;
 }
-module.exports = { getEngine, SYSTEM_DATABASE_ID, SYSTEM_OWNER_ID };
+module.exports = { getEngine, persistentStorageAvailable, SYSTEM_DATABASE_ID, SYSTEM_OWNER_ID };
