@@ -98,6 +98,6 @@ app.use((err, _req, res, _next) => {
   const status = Number.isInteger(err.status) ? err.status : 500;
   if (status >= 500) console.error("Request error:", err.message);
   if (err.code === 11000) return res.status(409).json({ error: "An account or database with those details already exists" });
-  res.status(status).json({ error: status >= 500 ? err.message : err.message });
+  res.status(status).json({ error: status >= 500 ? "Internal server error" : err.message });
 });
 module.exports = app;
