@@ -8,7 +8,9 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test",
-    "test:engine": "node --test test/database-engine.test.js"
+    "test:engine": "node --test test/database-engine.test.js",
+    "start:database": "node src/databaseServer.js",
+    "dev:database": "node --watch src/databaseServer.js"
   },
   "engines": {
     "node": ">=20"
