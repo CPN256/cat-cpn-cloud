@@ -19,7 +19,8 @@ async function createDatabase({ ownerId, name, description = "" }) {
     ownerId: ownerId.trim(),
     name: clean,
     slug,
-    description: typeof description === "string" ? description.trim().slice(0, 500) : ""
+    description: typeof description === "string" ? description.trim().slice(0, 500) : "",
+    status: "active"
   });
 }
 
