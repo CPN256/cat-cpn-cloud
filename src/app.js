@@ -6,7 +6,7 @@ const { register, login, getUser } = require("./services/authService");
 const { requireAuth } = require("./middleware/requireAuth");
 const databaseService = require("./services/databaseService");
 const { persistentStorageAvailable } = require("./services/engineRuntime");
-const { getStorage } = require("./services/storageService");
+const { getStorage, remoteConfigured } = require("./services/storageService");
 
 const app = express();
 app.disable("x-powered-by");
@@ -25,7 +25,7 @@ app.get("/api/health", (_req, res) => {
     database: persistent ? "CAT CPN engine (persistent server required)" : "persistent database server required",
     storageMode: persistent ? "local persistent disk expected" : "serverless ephemeral disk blocked",
     authentication: process.env.JWT_SECRET ? "configured" : "needs_configuration",
-    objectStorage: process.env.OBJECT_STORAGE_CONFIGURED === "true" ? "configured" : "not_configured",
+    objectStorage: remoteConfigured() ? "CAT CPN Storage Server connected" : "storage server connection required",
     timestamp: new Date().toISOString()
   });
 });
