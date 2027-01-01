@@ -107,7 +107,13 @@ const server = http.createServer(async (req, res) => {
     return send(res, ready && !draining ? 200 : 503, { ready: ready && !draining });
   }
   if (req.method === "GET" && url.pathname === "/internal/metrics") {
-    return send(res, 200, { ...metrics, activeRequests, uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000) });
+    try {
+      authenticate(req, Buffer.alloc(0));
+      const runtime = await runtimeMonitor.snapshot();
+      return send(res, 200, { metrics: { ...metrics, activeRequests, uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000) }, runtime });
+    } catch (error) {
+      return send(res, Number.isInteger(error.status) ? error.status : 500, { error: Number.isInteger(error.status) ? error.message : "Internal server error" });
+    }
   }
   if (req.method !== "POST" || url.pathname !== "/internal/execute") {
     return send(res, 404, { error: "Route not found" });
