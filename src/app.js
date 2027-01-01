@@ -91,6 +91,39 @@ app.get("/api/persist/status", async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+app.get("/api/persist/diagnostics", async (req, res, next) => {
+  if (!hasAdminAccess(req)) return res.status(401).json({ error: "Administrator access required" });
+  const base = process.env.CAT_HOST_AGENT_URL || "";
+  const secret = process.env.CAT_HOST_AGENT_SECRET || "";
+  const configured = Boolean(base && secret.length >= 32);
+  let secureTransport = false;
+  try {
+    const target = new URL(base);
+    secureTransport = target.protocol === "https:";
+    const loopbackHttp = target.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(target.hostname);
+    if (process.env.NODE_ENV === "production" && !secureTransport && !loopbackHttp) {
+      return res.status(503).json({ error: "Host agent transport is not secure. Configure an HTTPS host-agent URL." });
+    }
+  } catch {
+    if (base) return res.status(503).json({ error: "Host agent URL is invalid." });
+  }
+  if (!configured) return res.status(503).json({ error: "Host agent is not configured. Set the host URL and matching secret on the persistent host connection." });
+  const startedAt = Date.now();
+  try {
+    const status = await callHostAgent("GET", "/internal/status");
+    const roundTripMs = Date.now() - startedAt;
+    res.set("cache-control", "no-store").json({
+      connection: { configured: true, secureTransport, hostAgentReady: true, roundTripMs },
+      runtime: status.runtime || null,
+      services: status.services || [],
+      persistence: status.persistence || null,
+      generatedAt: new Date().toISOString()
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.get("/api/health", (_req, res) => {
   const persistent = persistentStorageAvailable();
   res.json({
