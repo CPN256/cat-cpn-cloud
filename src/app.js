@@ -14,6 +14,8 @@ const { getStorage, remoteConfigured } = require("./services/storageService");
 
 const app = express();
 const serverOs = createServerOs();
+// Trust the single Vercel reverse-proxy hop for client IP handling.
+app.set("trust proxy", 1);
 app.disable("x-powered-by");
 app.use(helmet());
 app.use(cors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(",") : false }));
