@@ -17,7 +17,17 @@ const serverOs = createServerOs();
 // Trust the single Vercel reverse-proxy hop for client IP handling.
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
-app.use(helmet());
+app.use((req, res, next) => {
+  res.locals.cspNonce = crypto.randomBytes(16).toString("base64");
+  next();
+});
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      scriptSrc: ["'self'", (_req, res) => `'nonce-${res.locals.cspNonce}'`]
+    }
+  }
+}));
 app.use(cors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(",") : false }));
 app.use(express.json({ limit: "100kb" }));
 app.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 120, standardHeaders: "draft-7", legacyHeaders: false }));
@@ -56,10 +66,10 @@ function hasAdminAccess(req) {
   return crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(expected));
 }
 app.get("/dashboard", (_req, res) => {
-  res.type("html").set("cache-control", "no-store").send(renderDashboard());
+  res.type("html").set("cache-control", "no-store").send(renderDashboard(res.locals.cspNonce));
 });
 app.get("/persist", (_req, res) => {
-  res.type("html").set("cache-control", "no-store").send(renderPersistDashboard());
+  res.type("html").set("cache-control", "no-store").send(renderPersistDashboard(res.locals.cspNonce));
 });
 app.get("/api/os/status", async (req, res, next) => {
   if (!hasAdminAccess(req)) return res.status(401).json({ error: "Administrator access required" });
@@ -263,7 +273,7 @@ small{color:#9bb5a4}strong{display:block;margin-top:8px}a{color:#9de4b5}
 <article><small>DATABASE ENGINE</small><strong id="database">Checking…</strong></article>
 <article><small>CLOUD STORAGE</small><strong id="storage">Checking…</strong></article></div>
 <p><a href="/api/health">View service health</a> · <a href="/api/info">API information</a></p>
-</main><script>
+</main><script nonce="${res.locals.cspNonce}">
 fetch('/api/health').then(r=>r.json()).then(d=>{
 document.getElementById('server').textContent=d.server;
 document.getElementById('database').textContent=d.database;
