@@ -27,7 +27,8 @@ async function callHostAgent(method, route, payload) {
   const secret = process.env.CAT_HOST_AGENT_SECRET || "";
   if (!base || secret.length < 32) throw Object.assign(new Error("Persistent host agent is not configured"), { status: 503 });
   const target = new URL(route, base);
-  if (target.protocol !== "https:" && process.env.NODE_ENV === "production") throw Object.assign(new Error("Host agent URL must use HTTPS in production"), { status: 503 });
+  const loopbackHttp = target.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(target.hostname);
+  if (target.protocol !== "https:" && !(process.env.NODE_ENV === "production" && loopbackHttp)) throw Object.assign(new Error("Host agent URL must use HTTPS unless it is the private local loopback address"), { status: 503 });
   const body = payload === undefined ? Buffer.alloc(0) : Buffer.from(JSON.stringify(payload));
   const timestamp = String(Date.now());
   const nonce = crypto.randomUUID();
@@ -45,7 +46,7 @@ async function callHostAgent(method, route, payload) {
   if (!response.ok) throw Object.assign(new Error(data.error || "Host agent request failed"), { status: response.status });
   return data;
 }
-\nfunction hasAdminAccess(req) {
+function hasAdminAccess(req) {
   const expected = process.env.CAT_OS_ADMIN_TOKEN || "";
   const supplied = req.get("x-cat-admin-token") || "";
   if (expected.length < 32 || supplied.length !== expected.length) return false;
