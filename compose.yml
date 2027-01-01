@@ -1,0 +1,42 @@
+services:
+  cat-cpn-cloud:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cat-cpn-cloud:local
+    container_name: cat-cpn-cloud
+    restart: unless-stopped
+    init: true
+    ports:
+      - "${CAT_CLOUD_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in your private environment}
+      CAT_OS_ADMIN_TOKEN: ${CAT_OS_ADMIN_TOKEN:?Set CAT_OS_ADMIN_TOKEN in your private environment}
+      CAT_HOST_AGENT_SECRET: ${CAT_HOST_AGENT_SECRET:?Set CAT_HOST_AGENT_SECRET in your private environment}
+      CAT_ENGINE_SHARED_SECRET: ${CAT_ENGINE_SHARED_SECRET:?Set CAT_ENGINE_SHARED_SECRET in your private environment}
+      CAT_STORAGE_SHARED_SECRET: ${CAT_STORAGE_SHARED_SECRET:?Set CAT_STORAGE_SHARED_SECRET in your private environment}
+      CAT_DATABASE_PATH: /var/lib/cat-cpn/database
+      CAT_STORAGE_PATH: /var/lib/cat-cpn/storage
+      CAT_AGENT_AUTOSTART: "true"
+    volumes:
+      - cat-cpn-database:/var/lib/cat-cpn/database
+      - cat-cpn-storage:/var/lib/cat-cpn/storage
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    stop_grace_period: 25s
+
+volumes:
+  cat-cpn-database:
+    name: cat-cpn-cloud-database
+  cat-cpn-storage:
+    name: cat-cpn-cloud-storage
