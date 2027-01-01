@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: cat-cpn-cloud
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    disk:
+      name: cat-cpn-cloud-data
+      mountPath: /var/lib/cat-cpn
+      sizeGB: 10
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CAT_HOST_AGENT_SECRET
+        sync: false
+      - key: CAT_ENGINE_SHARED_SECRET
+        sync: false
+      - key: CAT_STORAGE_SHARED_SECRET
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: CAT_OS_ADMIN_TOKEN
+        sync: false
