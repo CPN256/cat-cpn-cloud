@@ -37,3 +37,13 @@ Only health and readiness are public. Storage operations are under `/internal/st
 ## Deployment notes
 
 Run this service on a trusted persistent host with a durable disk and TLS termination. Restrict network access to the main API where possible. Back up `CAT_STORAGE_PATH` regularly. Do not deploy this storage process as a Vercel serverless function. The current first version buffers uploads/downloads up to 10 MiB and uses process-local locks; run a single storage process against its data directory. Multi-process shared-disk mode, streaming, backups automation and recovery tooling are not yet implemented.
+## Container deployment
+
+The repository also includes `Dockerfile.storage` and `compose.storage.yml`. On a persistent Linux host with Docker Compose installed, set the secret in the host environment (do not put it in Git), then run:
+
+```sh
+export CAT_STORAGE_SHARED_SECRET='your-private-random-secret-of-at-least-32-characters'
+docker compose -f compose.storage.yml up -d --build
+```
+
+The Compose configuration creates a named persistent volume called `cat-cpn-storage-data`. Keep a backup of this volume. Put the service behind HTTPS/TLS and restrict inbound access to the main API where possible. The example maps port 3200 on the host; configure the firewall and reverse proxy before exposing it to the internet.
