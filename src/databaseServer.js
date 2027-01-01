@@ -2,6 +2,7 @@ const http = require("node:http");
 const crypto = require("node:crypto");
 const { URL } = require("node:url");
 const { CatDatabaseEngine } = require("./engine/storageEngine");
+const { createRuntimeMonitor } = require("./ops/runtimeMonitor");
 
 // CAT CPN Server Core: native HTTP, bounded concurrency and graceful shutdown.
 const engine = new CatDatabaseEngine();
@@ -12,6 +13,7 @@ const MAX_BODY_BYTES = 300 * 1024;
 const MAX_ACTIVE_REQUESTS = Number(process.env.CAT_MAX_ACTIVE_REQUESTS) || 100;
 const startedAt = Date.now();
 const metrics = { requests: 0, succeeded: 0, failed: 0, rejected: 0 };
+const runtimeMonitor = createRuntimeMonitor();
 let activeRequests = 0;
 let ready = false;
 let draining = false;
