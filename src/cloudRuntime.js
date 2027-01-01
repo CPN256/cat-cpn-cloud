@@ -1,4 +1,6 @@
 const http = require("node:http");
+process.env.CAT_DATABASE_PATH = process.env.CAT_DATABASE_PATH || "/var/lib/cat-cpn/database";
+process.env.CAT_STORAGE_PATH = process.env.CAT_STORAGE_PATH || "/var/lib/cat-cpn/storage";
 const { start: startHostAgent, shutdown: stopHostAgent } = require("./hostAgent");
 
 const PORT = Number(process.env.PORT) || 3000;
