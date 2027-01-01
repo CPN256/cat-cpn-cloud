@@ -12,7 +12,9 @@
     "start:database": "node src/databaseServer.js",
     "dev:database": "node --watch src/databaseServer.js",
     "start:managed": "node src/serverManager.js",
-    "dev:managed": "node --watch src/serverManager.js"
+    "dev:managed": "node --watch src/serverManager.js",
+    "start:storage": "node src/storageServer.js",
+    "dev:storage": "node --watch src/storageServer.js"
   },
   "engines": {
     "node": ">=20"
