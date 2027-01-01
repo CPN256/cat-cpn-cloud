@@ -1,20 +1,22 @@
-const { createSupervisor } = require("./ops/supervisor");
+const { createServiceManager } = require("./ops/serviceManager");
 
-const supervisor = createSupervisor();
+const serviceManager = createServiceManager();
 
 async function main() {
-  supervisor.start();
+  serviceManager.startAll();
   const stop = signal => {
-    console.log(`CAT CPN supervisor received ${signal}`);
-    supervisor.stop().finally(() => process.exit(0));
+    console.log(`CAT CPN Service Manager received ${signal}; stopping services`);
+    serviceManager.stopAll().finally(() => process.exit(0));
   };
   process.once("SIGINT", () => stop("SIGINT"));
   process.once("SIGTERM", () => stop("SIGTERM"));
 }
 
-if (require.main === module) main().catch(error => {
-  console.error("CAT CPN supervisor failed:", error.message);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch(error => {
+    console.error("CAT CPN Service Manager failed:", error.message);
+    process.exitCode = 1;
+  });
+}
 
-module.exports = { supervisor };
+module.exports = { serviceManager };
