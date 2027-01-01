@@ -1,5 +1,5 @@
 function renderPersistDashboard() {
-return \`<!doctype html>
+return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#07110d">
 <title>CAT CPN PERSIST · Control</title>
 <style>
@@ -33,6 +33,6 @@ async function load(){if(!token)return;el("refresh").disabled=true;message("Chec
 async function act(service,action,button){if((action==="stop"||action==="restart")&&!confirm(action.toUpperCase()+" "+service+"? Applications using this service may be interrupted."))return;button.disabled=true;message("Sending "+action+" request…");try{await request("/api/os/services/action","POST",{service,action});message("Action accepted. Checking saved and actual state…");await load()}catch(error){message(error.message,true);button.disabled=false}}
 el("connect").addEventListener("click",()=>{token=el("token").value.trim();el("token").value="";if(token.length<32){token="";message("Enter a valid administrator token.",true);return}load()});
 el("refresh").addEventListener("click",load);
-</script></body></html>\`;
+</script></body></html>`;
 }
 module.exports = { renderPersistDashboard };
