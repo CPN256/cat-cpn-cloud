@@ -1,4 +1,4 @@
-function renderDashboard() {
+function renderDashboard(nonce = '') {
 return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#07110d"><title>CAT CPN CLOUD · Control Center</title>
@@ -40,7 +40,7 @@ main{padding:28px clamp(18px,4vw,48px);max-width:1500px;width:100%;margin:auto}
 <section class="section"><div class="section-head"><div><h2>Managed services</h2><p>Start, stop or restart services on your persistent Linux host.</p></div><span class="state" id="agentState">AGENT OFFLINE</span></div><div class="services" id="services"><div class="service"><span class="muted">Connect to load your service state.</span></div></div></section>
 <footer class="foot"><span>CAT CPN CLOUD · SERVER CONTROL PLANE</span><span id="updated">Waiting for host telemetry</span></footer>
 </main></div>
-<script>
+<script nonce="${nonce}">
 let adminToken="";
 const el=id=>document.getElementById(id);
 const fmt=n=>{if(!Number.isFinite(Number(n)))return "Unavailable";n=Number(n);const u=["B","KB","MB","GB","TB"];let i=0;while(n>=1024&&i<u.length-1){n/=1024;i++}return n.toFixed(1)+" "+u[i]};
