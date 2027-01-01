@@ -3,10 +3,12 @@ const crypto = require("node:crypto");
 const { URL } = require("node:url");
 const { createServiceManager } = require("./ops/serviceManager");
 const { createRuntimeMonitor } = require("./ops/runtimeMonitor");
+const { PersistenceController } = require("./persist/persistenceController");
 
 const secret = process.env.CAT_HOST_AGENT_SECRET || "";
 const manager = createServiceManager();
 const monitor = createRuntimeMonitor();
+const persistence = new PersistenceController();
 const nonces = new Map();
 let ready = false;
 
@@ -53,18 +55,23 @@ const server = http.createServer(async (req, res) => {
     authenticate(req, body);
     if (req.method === "GET" && url.pathname === "/internal/status") {
       const runtime = await monitor.snapshot();
-      return send(res, 200, { runtime, services: manager.status(), generatedAt: new Date().toISOString() });
+      return send(res, 200, { runtime, services: manager.status(), persistence: persistence.snapshot(manager.status()), generatedAt: new Date().toISOString() });
+    }
+    if (req.method === "GET" && url.pathname === "/internal/persist/status") {
+      return send(res, 200, { persistence: persistence.snapshot(manager.status()), generatedAt: new Date().toISOString() });
     }
     if (req.method === "POST" && url.pathname === "/internal/services/action") {
       let input;
       try { input = JSON.parse(body.toString("utf8")); } catch { throw Object.assign(new Error("Invalid JSON"), { status: 400 }); }
       const { service, action } = input || {};
       if (!["database", "storage"].includes(service) || !["start", "stop", "restart"].includes(action)) throw Object.assign(new Error("Unsupported service action"), { status: 400 });
+      const desired = action === "stop" ? "stopped" : "running";
+      await persistence.setDesired(service, desired);
       let result;
       if (action === "start") result = manager.start(service);
       if (action === "stop") result = await manager.stop(service);
       if (action === "restart") result = await manager.restart(service);
-      return send(res, 200, { ok: true, service, action, state: result });
+      return send(res, 200, { ok: true, service, action, desired, state: result });
     }
     return send(res, 404, { error: "Route not found" });
   } catch (error) {
@@ -79,11 +86,12 @@ async function start() {
   if (secret.length < 32) throw new Error("Set CAT_HOST_AGENT_SECRET to a private random value of at least 32 characters");
   const port = Number(process.env.CAT_HOST_AGENT_PORT) || 3300;
   const host = process.env.CAT_HOST_AGENT_BIND || "127.0.0.1";
+  await persistence.init();
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, host, () => { server.removeListener("error", reject); ready = true; resolve(); });
   });
-  if (process.env.CAT_AGENT_AUTOSTART !== "false") manager.startAll();
+  if (process.env.CAT_AGENT_AUTOSTART !== "false") await persistence.restore(manager);
   console.log("CAT CPN Host Agent listening on " + host + ":" + port);
 }
 async function shutdown(signal) {
