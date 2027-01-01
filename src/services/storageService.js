@@ -12,14 +12,18 @@ async function remoteRequest(method, pathname, ownerId, body, headers = {}) {
   if (!base || secret.length < 32) throw Object.assign(new Error("CAT CPN Storage Server connection is not configured"), { status: 503 });
   const timestamp = String(Date.now());
   const bytes = body || Buffer.alloc(0);
-  const message = method + "\\n" + pathname + "\\n" + timestamp + "\\n";
-  const signature = crypto.createHmac("sha256", secret).update(message).update(bytes).digest("hex");
+  const nonce = crypto.randomUUID();
+  const filename = headers["x-cat-filename"] || "";
+  const contentType = headers["content-type"] || "";
+  const canonical = [method, pathname, timestamp, nonce, ownerId, filename, contentType].join(String.fromCharCode(10)) + String.fromCharCode(10);
+  const signature = crypto.createHmac("sha256", secret).update(canonical).update(bytes).digest("hex");
   const response = await fetch(new URL(pathname, base), {
     method,
     headers: {
       "x-cat-owner": ownerId,
       "x-cat-timestamp": timestamp,
       "x-cat-signature": signature,
+      "x-cat-nonce": nonce,
       "x-cat-nonce": nonce,
       "x-cat-nonce": nonce,
       ...headers
