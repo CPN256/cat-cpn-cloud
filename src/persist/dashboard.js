@@ -1,4 +1,4 @@
-function renderPersistDashboard() {
+function renderPersistDashboard(nonce = '') {
 return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#07110d">
 <title>CAT CPN PERSIST · Control</title>
@@ -23,7 +23,7 @@ footer{margin-top:24px;color:#789181;font-size:10px;display:flex;justify-content
 <section class="panel"><div class="service-top"><div><h2>Desired service state</h2><p class="hint">Compare the saved target with the actual service state on your host.</p></div><span class="status" id="overall">LOCKED</span></div><div class="cards" id="services"><div class="service"><p class="hint">Connect to load persisted service state.</p></div></div></section>
 <section class="panel"><h2>How PERSIST works</h2><p class="hint">1. You request a service action. 2. PERSIST saves the desired state to the host's durable state file. 3. The host agent applies the action. 4. On host restart, PERSIST restores the saved desired state.</p><p class="hint">Vercel hosts this control website and its API routes. It does not keep the database or storage processes running by itself.</p></section>
 <footer><span>CAT CPN PERSIST · CONTROL PLANE</span><span id="updated">Not connected</span></footer></main>
-<script>
+<script nonce="${nonce}">
 let token="";
 const el=id=>document.getElementById(id);
 function message(value,error=false){el("message").textContent=value;el("message").className="message"+(error?" error":"")}
