@@ -57,6 +57,7 @@ function createSupervisor(options = {}) {
       stableTimer = null;
       if (child === processHandle && !stopping) restartCount = 0;
     }, stablePeriodMs);
+    stableTimer?.unref?.();
   }
 
   function handleExit(code, signal, error) {
@@ -74,6 +75,7 @@ function createSupervisor(options = {}) {
       restartTimer = null;
       launch();
     }, delay);
+    restartTimer?.unref?.();
   }
 
   function start() {
