@@ -6,6 +6,7 @@ const { register, login, getUser } = require("./services/authService");
 const { requireAuth } = require("./middleware/requireAuth");
 const databaseService = require("./services/databaseService");
 const { persistentStorageAvailable } = require("./services/engineRuntime");
+const { getStorage } = require("./services/storageService");
 
 const app = express();
 app.disable("x-powered-by");
@@ -65,10 +66,76 @@ app.get("/api/databases/:databaseId/collections/:collection/records", requireAut
     res.json({ records });
   } catch (error) { next(error); }
 });
+
+const storageUpload = express.raw({
+  type: ["application/octet-stream", "application/pdf", "image/*", "audio/*", "video/*", "text/plain"],
+  limit: "10mb"
+});
+function storageFilename(req) {
+  const value = req.get("x-cat-filename") || "";
+  let filename;
+  try { filename = decodeURIComponent(value); }
+  catch { throw Object.assign(new Error("Filename header is invalid"), { status: 400 }); }
+  if (!filename || filename.length > 180 || /[\\\\/\\0\\r\\n]/.test(filename) || filename === "." || filename === "..") {
+    throw Object.assign(new Error("A safe filename is required in the X-CAT-Filename header"), { status: 400 });
+  }
+  return filename;
+}
+app.post("/api/storage/files", requireAuth, storageUpload, async (req, res, next) => {
+  try {
+    if (!Buffer.isBuffer(req.body)) throw Object.assign(new Error("Send the file as a raw binary request body"), { status: 400 });
+    const storage = await getStorage();
+    const file = await storage.upload({
+      ownerId: req.user.sub,
+      filename: storageFilename(req),
+      folder: typeof req.query.folder === "string" ? req.query.folder : "root",
+      content: req.body,
+      contentType: req.get("content-type") || "application/octet-stream"
+    });
+    res.status(201).json({ file });
+  } catch (error) { next(error); }
+});
+app.get("/api/storage/files", requireAuth, async (req, res, next) => {
+  try {
+    const storage = await getStorage();
+    const folder = typeof req.query.folder === "string" ? req.query.folder : undefined;
+    res.json({ files: await storage.list({ ownerId: req.user.sub, folder }) });
+  } catch (error) { next(error); }
+});
+app.get("/api/storage/usage", requireAuth, async (req, res, next) => {
+  try {
+    const storage = await getStorage();
+    res.json({ usage: await storage.usage({ ownerId: req.user.sub }) });
+  } catch (error) { next(error); }
+});
+app.get("/api/storage/files/:fileId/download", requireAuth, async (req, res, next) => {
+  try {
+    const storage = await getStorage();
+    const { file, content } = await storage.read({ ownerId: req.user.sub, fileId: req.params.fileId });
+    const safeName = file.filename.replace(/["\\\\\\r\\n]/g, "_");
+    res.set({
+      "content-type": file.contentType,
+      "content-length": String(content.length),
+      "content-disposition": `attachment; filename="${safeName}"`,
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff"
+    });
+    res.send(content);
+  } catch (error) { next(error); }
+});
+app.delete("/api/storage/files/:fileId", requireAuth, async (req, res, next) => {
+  try {
+    const storage = await getStorage();
+    const deleted = await storage.delete({ ownerId: req.user.sub, fileId: req.params.fileId });
+    if (!deleted) return res.status(404).json({ error: "File not found" });
+    res.status(204).end();
+  } catch (error) { next(error); }
+});
+
 app.get("/api/info", (_req, res) => res.json({
   name: "CAT CPN CLOUD",
   version: "0.3.0",
-  services: ["server-api", "account-authentication", "cat-cpn-database-engine", "cloud-storage-foundation"]
+  services: ["server-api", "account-authentication", "cat-cpn-database-engine", "cat-cpn-storage-api"]
 }));
 app.get("/", (_req, res) => res.type("html").send(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
