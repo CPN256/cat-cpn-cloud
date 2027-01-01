@@ -2,6 +2,7 @@ const express = require("express");
 const crypto = require("node:crypto");
 const { createServerOs } = require("./os/serverOs");
 const { renderDashboard } = require("./os/dashboard");
+const { renderPersistDashboard } = require("./persist/dashboard");
 const cors = require("cors");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
@@ -54,6 +55,9 @@ function hasAdminAccess(req) {
 }
 app.get("/dashboard", (_req, res) => {
   res.type("html").set("cache-control", "no-store").send(renderDashboard());
+});
+app.get("/persist", (_req, res) => {
+  res.type("html").set("cache-control", "no-store").send(renderPersistDashboard());
 });
 app.get("/api/os/status", async (req, res, next) => {
   if (!hasAdminAccess(req)) return res.status(401).json({ error: "Administrator access required" });
