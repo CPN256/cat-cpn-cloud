@@ -3,14 +3,21 @@ const crypto = require("node:crypto");
 const { URL } = require("node:url");
 const { CatDatabaseEngine } = require("./engine/storageEngine");
 
-// CAT CPN Server Core: Node.js HTTP server, no Express or external DB.
+// CAT CPN Server Core: native HTTP, bounded concurrency and graceful shutdown.
 const engine = new CatDatabaseEngine();
 const secret = process.env.CAT_ENGINE_SHARED_SECRET || "";
 const SYSTEM_DATABASE_ID = "cat-cpn-system";
 const SYSTEM_OWNER_ID = "cat-cpn-internal";
 const MAX_BODY_BYTES = 300 * 1024;
+const MAX_ACTIVE_REQUESTS = Number(process.env.CAT_MAX_ACTIVE_REQUESTS) || 100;
+const startedAt = Date.now();
+const metrics = { requests: 0, succeeded: 0, failed: 0, rejected: 0 };
+let activeRequests = 0;
+let ready = false;
+let draining = false;
 
 function send(res, status, payload) {
+  if (res.headersSent || res.destroyed) return;
   const body = Buffer.from(JSON.stringify(payload));
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
@@ -85,35 +92,61 @@ async function execute(operation, args) {
 }
 
 const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, "http://cat-cpn.internal");
+  if (req.method === "GET" && url.pathname === "/health") {
+    return send(res, 200, {
+      ok: true, service: "CAT CPN Database Server", engine: "CAT-CPN-DB/0.1",
+      status: draining ? "draining" : ready ? "running" : "starting",
+      uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
+      activeRequests, capacity: MAX_ACTIVE_REQUESTS
+    });
+  }
+  if (req.method === "GET" && url.pathname === "/ready") {
+    return send(res, ready && !draining ? 200 : 503, { ready: ready && !draining });
+  }
+  if (req.method === "GET" && url.pathname === "/internal/metrics") {
+    return send(res, 200, { ...metrics, activeRequests, uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000) });
+  }
+  if (req.method !== "POST" || url.pathname !== "/internal/execute") {
+    return send(res, 404, { error: "Route not found" });
+  }
+  if (!ready || draining) {
+    metrics.rejected++;
+    return send(res, 503, { error: "CAT CPN Database Server is not accepting requests" });
+  }
+  if (activeRequests >= MAX_ACTIVE_REQUESTS) {
+    metrics.rejected++;
+    return send(res, 503, { error: "Server is busy; retry shortly" });
+  }
+  activeRequests++;
+  metrics.requests++;
   try {
-    const url = new URL(req.url, "http://cat-cpn.internal");
-    if (req.method === "GET" && url.pathname === "/health") {
-      return send(res, 200, { ok: true, service: "CAT CPN Database Server", engine: "CAT-CPN-DB/0.1", status: "running" });
-    }
-    if (req.method !== "POST" || url.pathname !== "/internal/execute") {
-      return send(res, 404, { error: "Route not found" });
-    }
     const rawBody = await readBody(req);
     authenticate(req, rawBody);
     let input;
     try { input = JSON.parse(rawBody.toString("utf8")); }
-    catch { return send(res, 400, { error: "Request body must be valid JSON" }); }
+    catch { const error = new Error("Request body must be valid JSON"); error.status = 400; throw error; }
     const { operation, args } = input || {};
     if (typeof operation !== "string" || !args || typeof args !== "object" || Array.isArray(args)) {
-      return send(res, 400, { error: "Invalid operation arguments" });
+      const error = new Error("Invalid operation arguments"); error.status = 400; throw error;
     }
     const result = await execute(operation, args);
+    metrics.succeeded++;
     return send(res, 200, { result });
   } catch (error) {
-    if (!res.headersSent) send(res, Number.isInteger(error.status) ? error.status : 500, {
+    metrics.failed++;
+    return send(res, Number.isInteger(error.status) ? error.status : 500, {
       error: Number.isInteger(error.status) ? error.message : "Internal server error"
     });
+  } finally {
+    activeRequests--;
   }
 });
 
 server.requestTimeout = 20_000;
 server.headersTimeout = 25_000;
 server.keepAliveTimeout = 5_000;
+server.maxRequestsPerSocket = 1000;
 
 async function start() {
   if (secret.length < 32) throw new Error("Set CAT_ENGINE_SHARED_SECRET to a private random value of at least 32 characters");
@@ -126,14 +159,42 @@ async function start() {
   }
   const port = Number(process.env.PORT) || 3100;
   const host = process.env.HOST || "0.0.0.0";
-  server.listen(port, host, () => console.log(`CAT CPN Database Server listening on ${host}:${port}`));
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, host, () => {
+      server.removeListener("error", reject);
+      ready = true;
+      console.log(`CAT CPN Database Server listening on ${host}:${port}`);
+      resolve();
+    });
+  });
+  return server;
+}
+
+async function shutdown(signal = "shutdown") {
+  if (draining) return;
+  draining = true;
+  ready = false;
+  console.log(`CAT CPN Database Server draining after ${signal}`);
+  const closed = new Promise(resolve => {
+    if (!server.listening) return resolve();
+    server.close(resolve);
+    server.closeIdleConnections?.();
+  });
+  const deadline = new Promise(resolve => setTimeout(resolve, 15_000));
+  await Promise.race([closed, deadline]);
+  if (activeRequests > 0) server.closeAllConnections?.();
 }
 
 if (require.main === module) {
-  start().catch(error => {
+  start().then(() => {
+    for (const signal of ["SIGINT", "SIGTERM"]) {
+      process.once(signal, () => shutdown(signal).finally(() => process.exit(0)));
+    }
+  }).catch(error => {
     console.error("CAT CPN Database Server failed to start:", error.message);
     process.exitCode = 1;
   });
 }
 
-module.exports = { server, start };
+module.exports = { server, start, shutdown, metrics };
