@@ -1,0 +1,26 @@
+services:
+  cat-cpn-storage:
+    build:
+      context: .
+      dockerfile: Dockerfile.storage
+    container_name: cat-cpn-storage
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      CAT_STORAGE_PORT: 3200
+      CAT_STORAGE_PATH: /var/lib/cat-cpn/storage
+      CAT_STORAGE_SHARED_SECRET: ${CAT_STORAGE_SHARED_SECRET:?Set CAT_STORAGE_SHARED_SECRET in the host environment}
+    ports:
+      - "3200:3200"
+    volumes:
+      - cat-cpn-storage-data:/var/lib/cat-cpn/storage
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+volumes:
+  cat-cpn-storage-data:
