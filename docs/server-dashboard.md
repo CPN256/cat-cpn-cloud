@@ -1,31 +1,68 @@
-# CAT CPN Server Dashboard
+# CAT CPN Server Dashboard and Host Agent
 
-The dashboard is served at `/dashboard` by the CAT CPN API.
+The styled dashboard is served at `/dashboard`. It displays live host telemetry and provides service controls when the authenticated host agent is reachable.
 
-## Configure administrator access
+## Architecture
 
-Set `CAT_OS_ADMIN_TOKEN` in the persistent host's environment and in the API deployment environment. Use a unique random value with at least 32 characters. Do not commit it, put it in frontend source, or share it publicly.
+- The dashboard calls the CAT CPN API.
+- The API authenticates the administrator with `CAT_OS_ADMIN_TOKEN`.
+- The API signs requests to the host agent using HMAC-SHA256 and `CAT_HOST_AGENT_SECRET`.
+- The host agent verifies timestamp, nonce and signature, then accepts only fixed actions for the `database` and `storage` services.
+- The host agent uses the existing service manager to start, stop and restart the two fixed Node.js services. It does not accept shell commands, executable paths or arbitrary process arguments.
 
-The dashboard asks for the token and sends it in the `x-cat-admin-token` request header. The page keeps it in memory only and clears the input after connecting. The API compares the value using a timing-safe comparison. Requests without a valid token receive HTTP 401.
+The host agent is a persistent Linux process. Do not run it as a Vercel function.
 
-## What it monitors
+## API deployment environment
 
-The protected `GET /api/os/status` endpoint returns:
-- Host platform, architecture and Node.js version.
-- Process CPU estimate, process memory, system memory and disk statistics.
-- Process uptime and host uptime.
-- Health-check status for the CAT CPN database and storage services.
+Configure these variables in the CAT CPN API deployment:
+- `CAT_OS_ADMIN_TOKEN`: unique random secret, at least 32 characters. Used by the dashboard administrator.
+- `CAT_HOST_AGENT_URL`: HTTPS base URL that securely routes to the host agent, for example an HTTPS hostname provided by a private tunnel or reverse proxy.
+- `CAT_HOST_AGENT_SECRET`: private random secret of at least 32 characters. It must exactly match the value on the Linux host.
 
-Set `CAT_DATABASE_HEALTH_URL` and `CAT_STORAGE_HEALTH_URL` if the services use different internal health URLs. Defaults are localhost ports 3100 and 3200.
+Do not put either secret in frontend code, Git, a URL, or a public issue. The dashboard keeps the admin token in page memory only and sends it in the `x-cat-admin-token` header. The API uses timing-safe comparison.
 
-## Important deployment boundary
+## Linux host environment
 
-This dashboard is a monitoring interface. It does not start, stop or restart services. Vercel functions are short-lived and cannot reliably supervise persistent database or storage processes. Those controls must be implemented in a separately authenticated control agent running on the persistent Linux host, with network access restricted to the API/dashboard service.
+On the persistent Linux host, set:
+- `CAT_HOST_AGENT_SECRET`: same value as the API deployment.
+- `CAT_ENGINE_SHARED_SECRET`: private random value of at least 32 characters for the database engine.
+- `CAT_STORAGE_SHARED_SECRET`: private random value of at least 32 characters for the storage service.
+- `CAT_DATABASE_PATH`: persistent directory for database data.
+- `CAT_STORAGE_PATH`: persistent directory for stored objects.
 
-On Vercel, the dashboard can load, but its runtime and health checks describe the serverless function environment and may not represent the separate persistent host unless the health URLs are configured to reach that host securely. Do not expose unauthenticated internal health or control endpoints to the public internet.
+Then install dependencies and start the host agent from the repository root:
 
-## Environment variables
+```sh
+npm install
+npm run start:agent
+```
 
-- `CAT_OS_ADMIN_TOKEN`: required for dashboard monitoring; minimum 32 characters.
-- `CAT_DATABASE_HEALTH_URL`: optional database health URL.
-- `CAT_STORAGE_HEALTH_URL`: optional storage health URL.
+The agent listens on `127.0.0.1:3300` by default and starts the database and storage services automatically. Keep the default loopback bind when using a local reverse proxy or tunnel. Do not expose port 3300 directly to the public internet. Run the agent under a process supervisor such as systemd so it starts after reboot and is restarted if it exits.
+
+To disable automatic startup of managed services, set `CAT_AGENT_AUTOSTART=false`. The dashboard can then start them manually.
+
+## Secure network connection
+
+The API deployment must be able to reach the host agent over HTTPS. A private network connector, authenticated tunnel or reverse proxy can provide this route while the agent remains bound to loopback. Restrict the route to the API service where possible. HMAC authentication remains required even behind the tunnel. Do not use plain HTTP from a production API deployment.
+
+The agent's `GET /health` endpoint returns only basic liveness. The signed internal endpoints are:
+- `GET /internal/status`
+- `POST /internal/services/action` with JSON `{"service":"database","action":"restart"}` (or the storage service and start/stop actions).
+
+## Dashboard controls and safety
+
+The dashboard supports start, stop and restart for the two allowlisted services. Stop/restart prompts warn that connected applications may be interrupted. Service manager state is in memory and is reset if the host agent itself restarts. A production hardening pass should add durable service-state reconciliation, audit logging and stronger operator roles before multi-user administration.
+
+## Monitoring details
+
+The host agent returns:
+- Host platform, architecture, Node.js version and uptime.
+- Process CPU estimate and memory.
+- System memory and disk availability.
+- Managed service state and restart counters.
+
+The host agent's disk monitor uses `CAT_DATABASE_PATH` (or its default directory). Keep database and storage data on persistent volumes with backups.
+
+## Deployment boundary
+
+Vercel is the public API/dashboard layer; it does not host the persistent database or storage processes. The host agent must run on the persistent Linux server. A successful dashboard deployment alone does not mean the agent is installed or connected. Until `CAT_HOST_AGENT_URL` and the matching secret are configured, the dashboard remains in monitoring-only mode.
