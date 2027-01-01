@@ -33,8 +33,8 @@ test("CAT CPN PERSIST rejects unsupported services and states", async () => {
   try {
     const controller = new PersistenceController({ filePath: path.join(directory, "state.json") });
     await controller.init();
-    await assert.rejects(controller.setDesired("unknown", "running"), /Unsupported/);
-    await assert.rejects(controller.setDesired("database", "paused"), /Unsupported/);
+    assert.throws(() => controller.setDesired("unknown", "running"), /Unsupported/);
+    assert.throws(() => controller.setDesired("database", "paused"), /Unsupported/);
   } finally {
     await fs.rm(directory, { recursive: true, force: true });
   }
