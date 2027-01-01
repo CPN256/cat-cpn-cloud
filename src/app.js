@@ -1,4 +1,7 @@
 const express = require("express");
+const crypto = require("node:crypto");
+const { createServerOs } = require("./os/serverOs");
+const { renderDashboard } = require("./os/dashboard");
 const cors = require("cors");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
@@ -9,12 +12,31 @@ const { persistentStorageAvailable } = require("./services/engineRuntime");
 const { getStorage, remoteConfigured } = require("./services/storageService");
 
 const app = express();
+const serverOs = createServerOs();
 app.disable("x-powered-by");
 app.use(helmet());
 app.use(cors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(",") : false }));
 app.use(express.json({ limit: "100kb" }));
 app.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 120, standardHeaders: "draft-7", legacyHeaders: false }));
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: "draft-7", legacyHeaders: false });
+
+
+function hasAdminAccess(req) {
+  const expected = process.env.CAT_OS_ADMIN_TOKEN || "";
+  const supplied = req.get("x-cat-admin-token") || "";
+  if (expected.length < 32 || supplied.length !== expected.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(expected));
+}
+app.get("/dashboard", (_req, res) => {
+  res.type("html").set("cache-control", "no-store").send(renderDashboard());
+});
+app.get("/api/os/status", async (req, res, next) => {
+  if (!hasAdminAccess(req)) return res.status(401).json({ error: "Administrator access required" });
+  try {
+    const snapshot = await serverOs.snapshot();
+    res.set("cache-control", "no-store").json(snapshot);
+  } catch (error) { next(error); }
+});
 
 app.get("/api/health", (_req, res) => {
   const persistent = persistentStorageAvailable();
@@ -135,7 +157,7 @@ app.delete("/api/storage/files/:fileId", requireAuth, async (req, res, next) => 
 app.get("/api/info", (_req, res) => res.json({
   name: "CAT CPN CLOUD",
   version: "0.3.0",
-  services: ["server-api", "account-authentication", "cat-cpn-database-engine", "cat-cpn-storage-api"]
+  services: ["server-api", "account-authentication", "cat-cpn-database-engine", "cat-cpn-storage-api", "cat-cpn-server-dashboard"]
 }));
 app.get("/", (_req, res) => res.type("html").send(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
