@@ -29,7 +29,6 @@ function authenticate(req, body) {
   const supplied = req.headers["x-cat-signature"] || "";
   const time = Number(timestamp);
   if (!Number.isSafeInteger(time) || Math.abs(Date.now() - time) > 60_000) throw Object.assign(new Error("Request timestamp is invalid or expired"), { status: 401 });
-  const message = req.method + "\n" + req.url + "\n" + timestamp + "\n";
   const nonce = req.headers["x-cat-nonce"] || "";
   const ownerId = req.headers["x-cat-owner"] || "";
   const filenameValue = req.headers["x-cat-filename"] || "";
@@ -42,7 +41,6 @@ function authenticate(req, body) {
   const expected = crypto.createHmac("sha256", secret).update(canonical).update(body).digest("hex");
   if (!safeEqual(supplied, expected)) throw Object.assign(new Error("Request signature is invalid"), { status: 401 });
   seenNonces.set(nonce, now);
-  if (!safeEqual(supplied, expected)) throw Object.assign(new Error("Request signature is invalid"), { status: 401 });
 }
 async function readBody(req, maxBytes = MAX_FILE_BYTES) {
   const chunks = []; let size = 0;
