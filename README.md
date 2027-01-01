@@ -5,7 +5,7 @@ CAT CPN CLOUD is a CAT CPN-owned software infrastructure project: API server, ap
 ## Current architecture
 - Express API and account authentication.
 - CAT CPN Database Engine using append-only JSONL files and replay on startup.
-- A separate authenticated CAT CPN Database Server process for persistent storage.
+- A separate CAT CPN Database Server process built on Node.js's native HTTP module, with authenticated internal requests and persistent storage.
 - The API can use a local engine for development or a remote engine through signed service requests.
 - MongoDB/Mongoose is not required.
 
