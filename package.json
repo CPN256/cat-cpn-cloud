@@ -15,7 +15,9 @@
     "dev:managed": "node --watch src/serverManager.js",
     "start:storage": "node src/storageServer.js",
     "server:status": "node src/os/cli.js",
-    "dev:storage": "node --watch src/storageServer.js"
+    "dev:storage": "node --watch src/storageServer.js",
+    "start:agent": "node src/hostAgent.js",
+    "dev:agent": "node --watch src/hostAgent.js"
   },
   "engines": {
     "node": ">=20"
