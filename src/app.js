@@ -76,7 +76,7 @@ function storageFilename(req) {
   let filename;
   try { filename = decodeURIComponent(value); }
   catch { throw Object.assign(new Error("Filename header is invalid"), { status: 400 }); }
-  if (!filename || filename.length > 180 || /[\\\\/\\0\\r\\n]/.test(filename) || filename === "." || filename === "..") {
+  if (!filename || filename.length > 180 || filename.includes("/") || filename.includes("\\\\") || /[\\u0000-\\u001f\\u007f]/.test(filename) || filename === "." || filename === "..") {
     throw Object.assign(new Error("A safe filename is required in the X-CAT-Filename header"), { status: 400 });
   }
   return filename;
