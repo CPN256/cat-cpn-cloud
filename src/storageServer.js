@@ -11,6 +11,7 @@ let draining = false;
 let active = 0;
 const metrics = { requests: 0, succeeded: 0, failed: 0, rejected: 0 };
 const startedAt = Date.now();
+const seenNonces = new Map();
 
 function sendJson(res, status, value) {
   if (res.headersSent || res.destroyed) return;
@@ -29,7 +30,18 @@ function authenticate(req, body) {
   const time = Number(timestamp);
   if (!Number.isSafeInteger(time) || Math.abs(Date.now() - time) > 60_000) throw Object.assign(new Error("Request timestamp is invalid or expired"), { status: 401 });
   const message = req.method + "\n" + req.url + "\n" + timestamp + "\n";
-  const expected = crypto.createHmac("sha256", secret).update(message).update(body).digest("hex");
+  const nonce = req.headers["x-cat-nonce"] || "";
+  const ownerId = req.headers["x-cat-owner"] || "";
+  const filenameValue = req.headers["x-cat-filename"] || "";
+  const contentType = req.headers["content-type"] || "";
+  if (!/^[a-f0-9-]{36}$/.test(nonce)) throw Object.assign(new Error("Request nonce is invalid"), { status: 401 });
+  const now = Date.now();
+  for (const [key, time] of seenNonces) if (now - time > 120_000) seenNonces.delete(key);
+  if (seenNonces.has(nonce)) throw Object.assign(new Error("Request has already been used"), { status: 401 });
+  const canonical = [req.method, req.url, timestamp, nonce, ownerId, filenameValue, contentType].join(String.fromCharCode(10)) + String.fromCharCode(10);
+  const expected = crypto.createHmac("sha256", secret).update(canonical).update(body).digest("hex");
+  if (!safeEqual(supplied, expected)) throw Object.assign(new Error("Request signature is invalid"), { status: 401 });
+  seenNonces.set(nonce, now);
   if (!safeEqual(supplied, expected)) throw Object.assign(new Error("Request signature is invalid"), { status: 401 });
 }
 async function readBody(req, maxBytes = MAX_FILE_BYTES) {
