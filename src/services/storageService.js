@@ -21,6 +21,7 @@ async function remoteRequest(method, pathname, ownerId, body, headers = {}) {
       "x-cat-timestamp": timestamp,
       "x-cat-signature": signature,
       "x-cat-nonce": nonce,
+      "x-cat-nonce": nonce,
       ...headers
     },
     body: method === "GET" || method === "DELETE" ? undefined : bytes,
