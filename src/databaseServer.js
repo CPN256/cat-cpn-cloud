@@ -165,7 +165,7 @@ async function start() {
     if (error.status !== 409) throw error;
     await engine.verifyOwner(SYSTEM_DATABASE_ID, SYSTEM_OWNER_ID);
   }
-  const port = Number(process.env.PORT) || 3100;
+  const port = Number(process.env.CAT_DATABASE_PORT) || 3100;
   const host = process.env.HOST || "0.0.0.0";
   await new Promise((resolve, reject) => {
     server.once("error", reject);
