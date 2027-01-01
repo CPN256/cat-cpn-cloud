@@ -21,7 +21,31 @@ app.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 120, standardHeaders: "draf
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: "draft-7", legacyHeaders: false });
 
 
-function hasAdminAccess(req) {
+
+async function callHostAgent(method, route, payload) {
+  const base = process.env.CAT_HOST_AGENT_URL || "";
+  const secret = process.env.CAT_HOST_AGENT_SECRET || "";
+  if (!base || secret.length < 32) throw Object.assign(new Error("Persistent host agent is not configured"), { status: 503 });
+  const target = new URL(route, base);
+  if (target.protocol !== "https:" && process.env.NODE_ENV === "production") throw Object.assign(new Error("Host agent URL must use HTTPS in production"), { status: 503 });
+  const body = payload === undefined ? Buffer.alloc(0) : Buffer.from(JSON.stringify(payload));
+  const timestamp = String(Date.now());
+  const nonce = crypto.randomUUID();
+  const canonical = [method, target.pathname + target.search, timestamp, nonce].join("\\n") + "\\n";
+  const signature = crypto.createHmac("sha256", secret).update(canonical).update(body).digest("hex");
+  const response = await fetch(target, {
+    method,
+    headers: { "x-cat-timestamp": timestamp, "x-cat-nonce": nonce, "x-cat-signature": signature, ...(payload === undefined ? {} : { "content-type": "application/json" }) },
+    body: payload === undefined ? undefined : body,
+    signal: AbortSignal.timeout(6000),
+    cache: "no-store"
+  });
+  let data = {};
+  try { data = await response.json(); } catch {}
+  if (!response.ok) throw Object.assign(new Error(data.error || "Host agent request failed"), { status: response.status });
+  return data;
+}
+\nfunction hasAdminAccess(req) {
   const expected = process.env.CAT_OS_ADMIN_TOKEN || "";
   const supplied = req.get("x-cat-admin-token") || "";
   if (expected.length < 32 || supplied.length !== expected.length) return false;
@@ -33,8 +57,22 @@ app.get("/dashboard", (_req, res) => {
 app.get("/api/os/status", async (req, res, next) => {
   if (!hasAdminAccess(req)) return res.status(401).json({ error: "Administrator access required" });
   try {
-    const snapshot = await serverOs.snapshot();
+    const configured = Boolean(process.env.CAT_HOST_AGENT_URL && (process.env.CAT_HOST_AGENT_SECRET || "").length >= 32);
+    const snapshot = configured
+      ? { ...(await callHostAgent("GET", "/internal/status")), hostAgent: "connected", controlEnabled: true }
+      : { ...(await serverOs.snapshot()), hostAgent: "not_configured", controlEnabled: false };
     res.set("cache-control", "no-store").json(snapshot);
+  } catch (error) { next(error); }
+});
+app.post("/api/os/services/action", async (req, res, next) => {
+  if (!hasAdminAccess(req)) return res.status(401).json({ error: "Administrator access required" });
+  const { service, action } = req.body || {};
+  if (!["database", "storage"].includes(service) || !["start", "stop", "restart"].includes(action)) {
+    return res.status(400).json({ error: "Choose a supported service and action" });
+  }
+  try {
+    const result = await callHostAgent("POST", "/internal/services/action", { service, action });
+    res.set("cache-control", "no-store").json(result);
   } catch (error) { next(error); }
 });
 
