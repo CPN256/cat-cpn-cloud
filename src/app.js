@@ -77,6 +77,16 @@ app.post("/api/os/services/action", async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+app.get("/api/persist/status", async (req, res, next) => {
+  if (!hasAdminAccess(req)) return res.status(401).json({ error: "Administrator access required" });
+  try {
+    const configured = Boolean(process.env.CAT_HOST_AGENT_URL && (process.env.CAT_HOST_AGENT_SECRET || "").length >= 32);
+    if (!configured) return res.status(503).json({ error: "Persistent host agent is not configured; CAT CPN PERSIST requires a persistent host" });
+    const result = await callHostAgent("GET", "/internal/persist/status");
+    res.set("cache-control", "no-store").json(result);
+  } catch (error) { next(error); }
+});
+
 app.get("/api/health", (_req, res) => {
   const persistent = persistentStorageAvailable();
   res.json({
@@ -196,7 +206,7 @@ app.delete("/api/storage/files/:fileId", requireAuth, async (req, res, next) => 
 app.get("/api/info", (_req, res) => res.json({
   name: "CAT CPN CLOUD",
   version: "0.3.0",
-  services: ["server-api", "account-authentication", "cat-cpn-database-engine", "cat-cpn-storage-api", "cat-cpn-server-dashboard"]
+  services: ["server-api", "account-authentication", "cat-cpn-database-engine", "cat-cpn-storage-api", "cat-cpn-server-dashboard", "cat-cpn-persist"]
 }));
 app.get("/", (_req, res) => res.type("html").send(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
