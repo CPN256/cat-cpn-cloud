@@ -31,7 +31,7 @@ async function callHostAgent(method, route, payload) {
   const body = payload === undefined ? Buffer.alloc(0) : Buffer.from(JSON.stringify(payload));
   const timestamp = String(Date.now());
   const nonce = crypto.randomUUID();
-  const canonical = [method, target.pathname + target.search, timestamp, nonce].join("\\n") + "\\n";
+  const canonical = [method, target.pathname + target.search, timestamp, nonce].join("\n") + "\n";
   const signature = crypto.createHmac("sha256", secret).update(canonical).update(body).digest("hex");
   const response = await fetch(target, {
     method,
