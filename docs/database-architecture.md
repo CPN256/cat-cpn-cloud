@@ -4,7 +4,7 @@
 
 - `src/engine/storageEngine.js`: append-only file storage, replay, insert, find, update, delete and index integration.
 - `src/engine/indexManager.js`: in-memory hash indexes.
-- `src/databaseServer.js`: long-running persistent database service with HMAC-authenticated internal API.
+- `src/databaseServer.js`: CAT CPN's native Node.js HTTP server (built on node:http, not Express) with a HMAC-authenticated internal API.
 - `src/services/engineRuntime.js`: local development engine or remote signed-request client.
 - `src/services/authService.js`: account storage and password hashing.
 - `src/services/databaseService.js`: owner-scoped databases and records.
