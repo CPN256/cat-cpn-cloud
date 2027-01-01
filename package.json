@@ -1,6 +1,6 @@
 {
   "name": "cat-cpn-cloud",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "CAT CPN CLOUD server, database and cloud storage foundation",
   "main": "src/server.js",
@@ -18,7 +18,9 @@
     "dev:storage": "node --watch src/storageServer.js",
     "start:agent": "node src/hostAgent.js",
     "dev:agent": "node --watch src/hostAgent.js",
-    "start:cloud": "node src/cloudRuntime.js"
+    "start:cloud": "node src/cloudRuntime.js",
+    "android:setup": "bash scripts/android-setup.sh",
+    "android:start": "bash scripts/android-start.sh"
   },
   "engines": {
     "node": ">=20"
