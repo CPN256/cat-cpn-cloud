@@ -17,18 +17,14 @@ The software belongs to CAT CPN, but it must run on a computer that remains powe
 
 ## Deploy the CAT CPN node
 
-1. Use a machine you own or are authorized to administer, with Docker Engine and the Docker Compose plugin installed.
+1. Use a machine you own or are authorized to administer, with Docker Engine, the Docker Compose plugin and Node.js 20 or newer installed.
 2. Clone this repository onto that machine.
-3. Create private environment variables in the machine's deployment environment. Required values:
-   - `JWT_SECRET`
-   - `CAT_OS_ADMIN_TOKEN`
-   - `CAT_HOST_AGENT_SECRET`
-   - `CAT_ENGINE_SHARED_SECRET`
-   - `CAT_STORAGE_SHARED_SECRET`
-4. Each secret must be independently generated, random and at least 32 characters. Do not reuse secrets, commit them, place them in browser code, or paste them into chat.
+3. From the repository folder, run `node scripts/init-node-env.js`. It creates a private `.env` file containing five independently generated secrets. It refuses to overwrite an existing `.env` file and does not print the secret values.
+4. Keep `.env` private. It is ignored by Git. Never paste its contents into chat, commit it, or put the values in browser code.
 5. Start the node with `docker compose -f compose.yml up -d --build`.
 6. Check logs with `docker compose -f compose.yml logs -f` and health with `docker compose -f compose.yml ps`.
 7. Route a domain to port 3000 through a trusted HTTPS reverse proxy. Do not expose internal service ports 3100, 3200 or 3300.
+8. Open `https://YOUR-DOMAIN/persist` and enter the `CAT_OS_ADMIN_TOKEN` value from the private `.env` file to inspect PERSIST on this node.
 
 The Compose file uses named persistent volumes `cat-cpn-cloud-database` and `cat-cpn-cloud-storage`. Back them up before upgrades or migrations. Removing the container does not remove named volumes; deleting volumes can permanently delete data.
 
